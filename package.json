@@ -1,0 +1,17 @@
+{
+  "name": "residents",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node smoke.mjs && node proxy.test.mjs",
+    "build": "node build.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0"
+  },
+  "private": true
+}
