@@ -89,7 +89,9 @@ function login() {
         throw Error(
           "לא ניתן להיכנס. יש לבדוק את השם, הסיסמה וקוד ההפעלה בכניסה הראשונה.",
         );
-      const { error } = await client.auth.setSession(await res.json());
+      const result = await res.json();
+      if(result.guest){root.innerHTML="<section class=\"stat\" style=\"max-width:640px;margin:8vh auto;padding:24px;border:1px solid #dce5e6;border-radius:12px;background:white\"><h1>מצב אורח — הדגמה</h1><p>נתונים לדוגמה בלבד. אין גישה לנתונים אמיתיים או אפשרות לשנותם.</p><ul><li>משפחת דוגמה א׳</li><li>רחוב הדגמה 1</li><li>משפחת דוגמה ב׳</li><li>רחוב הדגמה 2</li></ul><button type=\"button\" id=\"guest-exit\">חזרה לכניסה</button></section>";document.querySelector("#guest-exit").onclick=()=>login();return;}
+      const { error } = await client.auth.setSession(result);
       if (error) throw error;
       await start();
     }, b);
