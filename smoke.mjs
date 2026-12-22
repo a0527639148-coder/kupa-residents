@@ -64,6 +64,8 @@ for (const role of ["office", "manager", "supplier"]) {
                 history: ["5787-05"],
                 read: { rows: [{ last: "בדיקה" }], rev: 1 },
                 search: [{ key:"test-resident", full: "בדיקה", first:"תושב", last:"בדיקה", tel:"0500000010", address:"דוגמה 1"}],
+                beneficiary_status:{active:false},
+                beneficiary_list:[],
               }[args.op],
     }),
   };
@@ -81,6 +83,8 @@ for (const role of ["office", "manager", "supplier"]) {
     const edit=[...w.document.querySelectorAll("button")].find(b=>b.textContent==="פרטים ועריכה");
     edit.click();
     assert.match(w.document.body.textContent,/עריכת תושב/);
+    await new Promise(r=>setTimeout(r,20));
+    assert.ok([...w.document.querySelectorAll("button")].some(b=>b.textContent==="שיוך כנתמך"));
     assert.ok([...w.document.querySelectorAll("input")].some(i=>i.value==="תושב"));
 
     if (w.document.title.includes("נתמכים")) assert.match(body, /שבט תשפ״ז/);
