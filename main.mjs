@@ -120,12 +120,18 @@ const title = "מאגר תושבי השכונה",
   allowed = ["office"];
 async function screen() {
   const bar = el("section", null, root),
-    q = field(bar, "חיפוש לפי שם, טלפון או כתובת");
+    q = field(bar, "חיפוש לפי שם, טלפון, כתובת או מזהה");
   const result = el("section", null, root),
     editor = el("section", null, root);
   editor.hidden = true;
+  let searchRevision=0;
   async function search() {
-    const list = await api("search", q.value.trim());
+    const revision=++searchRevision;
+    const term=q.value.trim();
+    const compact=term.replace(/[\s()-]/g,"");
+    const key=/^\+?\d{8,12}$/.test(compact)?compact.replace(/^\+972/,"0"):term;
+    const list=await api("search",key);
+    if(revision!==searchRevision||q.value.trim()!==term)return;
     result.replaceChildren();
     el(
       "h2",
@@ -134,7 +140,10 @@ async function screen() {
         : list.length + " תוצאות",
       result,
     );
-    const t = table(result, ["שם", "כתובת", "טלפון", "דוא״ל", ""]);
+    if(!list.length)el("p","לא נמצאו תושבים לחיפוש זה.",result);
+    const missing=list.filter(r=>!r.tel||!r.email||!r.address||!r.id).length;
+    el("small","בתוצאות המוצגות: "+missing+" עם פרטים חסרים או מזהה שאינו ודאי. זהו סיכום תוצאות החיפוש בלבד.",result);
+    const t = table(result, ["שם", "כתובת", "טלפון", "דוא״ל", "פרטים חסרים", ""]);
     for (const r of list) {
       const row = t.insertRow();
       for (const val of [
@@ -144,6 +153,8 @@ async function screen() {
         r.email,
       ])
         row.insertCell().textContent = val || "—";
+      const gaps=[!r.tel&&"טלפון",!r.email&&"דוא״ל",!r.address&&"כתובת",!r.id&&"מזהה ודאי"].filter(Boolean);
+      row.insertCell().textContent=gaps.join(", ")||"—";
       action(row.insertCell(), "פרטים ועריכה", () => edit(r));
     }
   }
@@ -184,7 +195,7 @@ async function screen() {
       notice.textContent = "פרטי התושב נשמרו";
     });
     action(editor, "ביטול", () => (editor.hidden = true));
-    editor.scrollIntoView();
+    editor.scrollIntoView?.();
   }
   const find = action(bar, "חיפוש", search);
   q.onkeydown = (e) => {
