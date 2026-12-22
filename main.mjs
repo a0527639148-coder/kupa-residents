@@ -124,13 +124,16 @@ async function screen() {
   const result = el("section", null, root),
     editor = el("section", null, root);
   editor.hidden = true;
-  let searchRevision=0;
+  let searchRevision=0, beneficiaryMode=false, editRevision=0;
+  const heading=el("strong","כלל התושבים",bar);
+  const inactive=el("input",null,el("label","כולל שיוכים שהופסקו",bar));inactive.type="checkbox";inactive.parentElement.hidden=true;
+  inactive.onchange=()=>run(search);
   async function search() {
     const revision=++searchRevision;
     const term=q.value.trim();
     const compact=term.replace(/[\s()-]/g,"");
     const key=/^\+?\d{8,12}$/.test(compact)?compact.replace(/^\+972/,"0"):term;
-    const list=await api("search",key);
+    const list=await api(beneficiaryMode?"beneficiary_list":"search",key,0,{include_inactive:inactive.checked});
     if(revision!==searchRevision||q.value.trim()!==term)return;
     result.replaceChildren();
     el(
@@ -158,7 +161,8 @@ async function screen() {
       action(row.insertCell(), "פרטים ועריכה", () => edit(r));
     }
   }
-  function edit(r = {}) {
+  async function edit(r = {}) {
+    const revision=++editRevision;
     editor.hidden = false;
     editor.replaceChildren();
     el("h2", r.key ? "עריכת תושב" : "הוספת תושב", editor);
@@ -196,11 +200,27 @@ async function screen() {
     });
     action(editor, "ביטול", () => (editor.hidden = true));
     editor.scrollIntoView?.();
+    if(r.key){
+      const association=el("section",null,editor);
+      el("h3","שיוך למאגר נתמכים",association);
+      const status=await api("beneficiary_status",r.key);
+      if(revision!==editRevision||editor.hidden)return;
+      const active=status?.active===true;
+      el("p",active?"משויך כנתמך":"אינו משויך כנתמך",association);
+      action(association,active?"הפסקת שיוך":"שיוך כנתמך",async()=>{
+        if(!confirm(active?"להפסיק שיוך זה? התושב וההיסטוריה נשמרים.":"לשייך תושב זה לרשימת הנתמכים? פעולה אינה קובעת סכום או מבצעת חלוקה."))return;
+        await api("beneficiary_set",r.key,0,{active:!active});
+        await edit(r);await search();
+        notice.textContent="השיוך נשמר";
+      });
+    }
   }
   const find = action(bar, "חיפוש", search);
   q.onkeydown = (e) => {
     if (e.key === "Enter") find.click();
   };
+  action(bar,"כלל התושבים",()=>{beneficiaryMode=false;heading.textContent="כלל התושבים";inactive.parentElement.hidden=true;return search();});
+  action(bar,"מאגר נתמכים",()=>{beneficiaryMode=true;heading.textContent="מאגר נתמכים";inactive.parentElement.hidden=false;return search();});
   action(bar, "הוספת תושב", () => edit());
   await search();
 }
