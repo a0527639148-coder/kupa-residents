@@ -63,7 +63,7 @@ for (const role of ["office", "manager", "supplier"]) {
             : {
                 history: ["5787-05"],
                 read: { rows: [{ last: "בדיקה" }], rev: 1 },
-                search: [{ full: "בדיקה" }],
+                search: [{ key:"test-resident", full: "בדיקה", first:"תושב", last:"בדיקה", tel:"0500000010", address:"דוגמה 1"}],
               }[args.op],
     }),
   };
@@ -77,6 +77,12 @@ for (const role of ["office", "manager", "supplier"]) {
     assert.match(body, /אין לחשבון/);
   else {
     assert.match(body, /בדיקה/);
+    assert.match(body,/פרטים חסרים/);
+    const edit=[...w.document.querySelectorAll("button")].find(b=>b.textContent==="פרטים ועריכה");
+    edit.click();
+    assert.match(w.document.body.textContent,/עריכת תושב/);
+    assert.ok([...w.document.querySelectorAll("input")].some(i=>i.value==="תושב"));
+
     if (w.document.title.includes("נתמכים")) assert.match(body, /שבט תשפ״ז/);
   }
   w.close();
