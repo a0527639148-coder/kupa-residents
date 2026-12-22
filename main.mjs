@@ -63,7 +63,7 @@ function login() {
   const password = field(f, "סיסמה אישית", "", "password");
   password.required = true;
   password.autocomplete = "current-password";
-  const details = el("details", null, f);
+  const details = el("details", null, f); details.hidden=true; user.addEventListener("input",()=>{details.hidden=user.value.trim()!=="ברטלר"});
   el("summary", "כניסה ראשונה", details);
   el(
     "small",
