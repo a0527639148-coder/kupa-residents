@@ -201,16 +201,19 @@ async function screen() {
   const streetInfo=el("details",null,bookbar);el("summary","רחובות השכונה לפי חוברת תשפ״ו ("+neighborhoodStreets.length+")",streetInfo);el("p",neighborhoodStreets.join(" · "),streetInfo);
   const year=field(bookbar,"שנת ספר הטלפונים","תשפ״ז");
   const sort=el("select",null,el("label","מיון ספר טלפונים",bookbar));el("option","לפי א״ב",sort).value="alpha";el("option","לפי רחובות",sort).value="street";
+  const bookHeaders=["שם משפחה","שם פרטי","רחוב","בית / דירה","טלפונים"];
+  async function bookRows(){
+    const mode=sort.value,all=await allRows(true),list=all.filter(r=>neighborhoodStreets.includes(canonicalStreet(r.street)));
+    const cmp=(a,b)=>String(a||"").localeCompare(String(b||""),"he",{numeric:true});
+    list.sort((a,b)=>(mode==="street"?cmp(canonicalStreet(a.street),canonicalStreet(b.street))||cmp(a.building,b.building)||cmp(a.apt,b.apt):0)||cmp(a.last,b.last)||cmp(a.first,b.first));
+    notice.textContent="הופק ספר עם "+list.length+" רשומות מרחובות החוברת; "+(all.length-list.length)+" מחוץ לרשימת הרחובות או חסרי רחוב – לא נכללו. יש לעבור על התצוגה לפני הפצה.";
+    return list.map(r=>[r.last,r.first,canonicalStreet(r.street),[r.building,r.apt].filter(v=>v!=null&&v!=="").join("/"),phoneRows(r).map(x=>x.phone).join(" · ")]);
+  }
   action(bookbar,"הנפקת ספר טלפונים",async()=>{
     const w=window.open("","_blank");if(!w)throw Error("יש לאפשר חלונות קופצים להפקה");
-    try{const all=await allRows(true),list=all.filter(r=>neighborhoodStreets.includes(canonicalStreet(r.street)));
-      const mode=sort.value,cmp=(a,b)=>String(a||"").localeCompare(String(b||""),"he",{numeric:true});
-      list.sort((a,b)=>(mode==="street"?cmp(canonicalStreet(a.street),canonicalStreet(b.street))||cmp(a.building,b.building)||cmp(a.apt,b.apt):0)||cmp(a.last,b.last)||cmp(a.first,b.first));
-      printReport(w,"ספר הטלפונים – משכנות יעקב "+year.value,["שם משפחה","שם פרטי","רחוב","בית / דירה","טלפונים"],list.map(r=>[r.last,r.first,canonicalStreet(r.street),[r.building,r.apt].filter(v=>v!=null&&v!=="").join("/"),phoneRows(r).map(x=>x.phone).join(" · ")]),true);
-      notice.textContent="הופק ספר עם "+list.length+" רשומות מרחובות החוברת; "+(all.length-list.length)+" מחוץ לרשימת הרחובות או חסרי רחוב – לא נכללו. יש לעבור על התצוגה לפני הפצה.";
-    }catch(e){w.close();throw e;}
+    try{printReport(w,"ספר הטלפונים – משכנות יעקב "+year.value,bookHeaders,await bookRows(),true);}catch(e){w.close();throw e;}
   });
-
+  action(bookbar,"ספר טלפונים Excel",async()=>downloadXlsx("ספר טלפונים "+year.value,bookHeaders,await bookRows()));
   async function search(reset=true) {
     if(reset)offset=0;
     const revision=++searchRevision, term=q.value.trim();
