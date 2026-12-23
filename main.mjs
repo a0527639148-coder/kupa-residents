@@ -141,42 +141,63 @@ async function screen() {
   const result = el("section", null, root),
     editor = el("section", null, root);
   editor.hidden = true;
-  let searchRevision=0, beneficiaryMode=false, editRevision=0;
+  let searchRevision=0, beneficiaryMode=false, editRevision=0, offset=0;
   const heading=el("strong","כלל התושבים",bar);
   const inactive=el("input",null,el("label","כולל שיוכים שהופסקו",bar));inactive.type="checkbox";inactive.parentElement.hidden=true;
-  inactive.onchange=()=>run(search);
-  async function search() {
-    const revision=++searchRevision;
-    const term=q.value.trim();
+  const typeSelect=el("select",null,el("label","סוג תמיכה",bar));typeSelect.parentElement.hidden=true;
+  el("option","כל סוגי התמיכה",typeSelect).value="";
+  inactive.onchange=()=>run(search);typeSelect.onchange=()=>run(search);
+  const phoneRows=r=>Array.isArray(r.phone_rows)?r.phone_rows:[];
+  const supportRows=r=>Array.isArray(r.support_types)?r.support_types:[];
+  function renderPhones(parent,r){
+    for(const ph of phoneRows(r)){const line=el("div",ph.phone,parent);line.dir="ltr";line.style.textAlign="right";if(Array.isArray(ph.labels)&&ph.labels.length)el("small",ph.labels.join(" / "),parent);}
+    if(!phoneRows(r).length)el("span","—",parent);
+  }
+  function renderTypes(parent,r){
+    for(const item of supportRows(r))el("div",item.name+(item.period==="5787-04"?" (טבת תשפ״ז)":item.period?" ("+item.period+")":""),parent);
+    if(r.manual_active)el("div","שיוך ידני",parent);
+    if(!supportRows(r).length&&!r.manual_active)el("span","—",parent);
+  }
+  async function search(reset=true) {
+    if(reset)offset=0;
+    const revision=++searchRevision, term=q.value.trim();
     const compact=term.replace(/[\s()-]/g,"");
     const key=/^\+?\d{8,12}$/.test(compact)?compact.replace(/^\+972/,"0"):term;
-    const list=await api(beneficiaryMode?"beneficiary_list":"search",key,0,{include_inactive:inactive.checked});
+    const payload=await api("residents_page",key,offset,{beneficiary:beneficiaryMode,include_inactive:inactive.checked,support_type:beneficiaryMode?typeSelect.value:""});
     if(revision!==searchRevision||q.value.trim()!==term)return;
+    const list=payload.rows||[],total=Number(payload.total||0);
+    const selected=typeSelect.value;typeSelect.replaceChildren();el("option","כל סוגי התמיכה",typeSelect).value="";
+    for(const t of payload.types||[])el("option",t.name+" ("+t.count+")",typeSelect).value=t.id;
+    typeSelect.value=selected;
     result.replaceChildren();
-    el(
-      "h2",
-      list.length === 80
-        ? "80 תוצאות ראשונות · ניתן לדייק את החיפוש"
-        : list.length + " תוצאות",
-      result,
-    );
+    el("h2",total.toLocaleString("he-IL")+" תוצאות",result);
+    if(total)el("small","מוצגות "+(offset+1)+"–"+(offset+list.length)+" מתוך "+total.toLocaleString("he-IL"),result);
+    if(beneficiaryMode&&payload.pending_support)action(result,"רשומות תמיכה הממתינות לשיוך ("+payload.pending_support+")",async()=>{
+      const conflicts=await api("support_conflicts");
+      result.replaceChildren();el("h2","רשומות תמיכה לבדיקה",result);
+      el("p","לא נוצר שיוך אוטומטי לתושב כאשר הזיהוי לא היה ודאי.",result);
+      action(result,"חזרה לרשימה",()=>search());
+      const t=table(result,["שם במקור","מקור","שורה","סיבה"]);
+      for(const c of conflicts){const row=t.insertRow();for(const v of [c.name,c.source,c.row,c.reason])row.insertCell().textContent=v||"—";}
+    });
     if(!list.length)el("p","לא נמצאו תושבים לחיפוש זה.",result);
-    const missing=list.filter(r=>!r.tel||!r.email||!r.address||!r.id).length;
-    el("small","בתוצאות המוצגות: "+missing+" עם פרטים חסרים או מזהה שאינו ודאי. זהו סיכום תוצאות החיפוש בלבד.",result);
-    const t = table(result, ["שם", "כתובת", "טלפון", "דוא״ל", "פרטים חסרים", ""]);
-    for (const r of list) {
-      const row = t.insertRow();
-      for (const val of [
-        r.full || [r.first, r.last].join(" "),
-        r.address || [r.street, r.building, r.city].join(" "),
-        r.tel,
-        r.email,
-      ])
-        row.insertCell().textContent = val || "—";
-      const gaps=[!r.tel&&"טלפון",!r.email&&"דוא״ל",!r.address&&"כתובת",!r.id&&"מזהה ודאי"].filter(Boolean);
+    const missing=list.filter(r=>!phoneRows(r).length||!r.email||!r.address||!r.id).length;
+    el("small","בעמוד זה: "+missing+" עם פרטים חסרים או מזהה שאינו ודאי.",result);
+    const t=table(result,["שם","כתובת","טלפונים","דוא״ל","סוגי תמיכה","פרטים חסרים",""]);
+    for(const r of list){
+      const row=t.insertRow();
+      row.insertCell().textContent=r.full||[r.first,r.last].join(" ");
+      row.insertCell().textContent=r.address||[r.street,r.building,r.city].filter(Boolean).join(" ")||"—";
+      renderPhones(row.insertCell(),r);
+      row.insertCell().textContent=r.email||"—";
+      renderTypes(row.insertCell(),r);
+      const gaps=[!phoneRows(r).length&&"טלפון",!r.email&&"דוא״ל",!r.address&&"כתובת",!r.id&&"מזהה ודאי"].filter(Boolean);
       row.insertCell().textContent=gaps.join(", ")||"—";
-      action(row.insertCell(), "פרטים ועריכה", () => edit(r));
+      action(row.insertCell(),"פרטים ועריכה",()=>edit(r));
     }
+    const nav=el("div",null,result);
+    const prev=action(nav,"הקודם",()=>{offset=Math.max(0,offset-60);return search(false);});prev.disabled=offset===0;
+    const next=action(nav,"הבא",()=>{offset+=60;return search(false);});next.disabled=offset+list.length>=total;
   }
   async function edit(r = {}) {
     const revision=++editRevision;
@@ -192,7 +213,7 @@ async function screen() {
       email: "דוא״ל",
     }))
       fields[key] = field(editor, label, r[key]);
-    el("p", "טלפונים קיימים · " + (r.tel || "אין"), editor);
+    el("h3","טלפונים קיימים",editor);renderPhones(editor,r);el("h3","סוגי תמיכה",editor);renderTypes(editor,r);
     const phone = field(editor, "הוספת טלפון להודעות", "", "tel");
     action(editor, "שמירה", async () => {
       const x = { key: r.key || crypto.randomUUID() };
@@ -223,8 +244,8 @@ async function screen() {
       const status=await api("beneficiary_status",r.key);
       if(revision!==editRevision||editor.hidden)return;
       const active=status?.active===true;
-      el("p",active?"משויך כנתמך":"אינו משויך כנתמך",association);
-      action(association,active?"הפסקת שיוך":"שיוך כנתמך",async()=>{
+      el("p",active?"משויך ידנית כנתמך":"אין שיוך ידני (שיוכים מקרנות מוצגים בנפרד)",association);
+      action(association,active?"הפסקת שיוך ידני":"שיוך ידני כנתמך",async()=>{
         if(!confirm(active?"להפסיק שיוך זה? התושב וההיסטוריה נשמרים.":"לשייך תושב זה לרשימת הנתמכים? פעולה אינה קובעת סכום או מבצעת חלוקה."))return;
         await api("beneficiary_set",r.key,0,{active:!active});
         await edit(r);await search();
@@ -236,8 +257,8 @@ async function screen() {
   q.onkeydown = (e) => {
     if (e.key === "Enter") find.click();
   };
-  action(bar,"כלל התושבים",()=>{beneficiaryMode=false;heading.textContent="כלל התושבים";inactive.parentElement.hidden=true;return search();});
-  action(bar,"מאגר נתמכים",()=>{beneficiaryMode=true;heading.textContent="מאגר נתמכים";inactive.parentElement.hidden=false;return search();});
+  action(bar,"כלל התושבים",()=>{beneficiaryMode=false;heading.textContent="כלל התושבים";inactive.parentElement.hidden=true;typeSelect.parentElement.hidden=true;typeSelect.value="";return search();});
+  action(bar,"מאגר נתמכים",()=>{beneficiaryMode=true;heading.textContent="מאגר נתמכים";inactive.parentElement.hidden=false;typeSelect.parentElement.hidden=false;return search();});
   action(bar, "הוספת תושב", () => edit());
   await search();
 }
