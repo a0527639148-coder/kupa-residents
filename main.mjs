@@ -48,6 +48,31 @@ function table(parent, headers) {
   for (const h of headers) el("th", h, row);
   return t.createTBody();
 }
+
+const neighborhoodStreets=["באר שבע","הרב מנחם פרוש","הרב שלמה זלמן אוירבך","הרב שלמה לורנץ","חברון","יבנה","נחל אוריה","נחל הירקון","נחל זוהר","נחל זויתן","נחל לכיש","נחל מיכה","נחל משמר","נחל נועם","נחל נחשון","נחל ניצנים","נחל עין גדי","נחל ערוגות","נחל צאלים","נחל קטלב","נחל קישון","נחל רביבים","נחל שורק","נחל שחם","ערבות הנחל","צפת"];
+const streetAliases={"חצרות ערבות הנחל":"ערבות הנחל","ערבות הלחל":"ערבות הנחל","קישון":"נחל קישון","צאלים":"נחל צאלים","שורק":"נחל שורק","רחוב יבנה":"יבנה"};
+const canonicalStreet=s=>streetAliases[s]||s||"";
+function xml(s){return String(s??"").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function downloadXlsx(title,headers,rows){
+ const enc=new TextEncoder(), bytes=s=>enc.encode(s);
+ const files={
+ "[Content_Types].xml":'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+ "_rels/.rels":'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+ "xl/workbook.xml":'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="דוח" sheetId="1" r:id="rId1"/></sheets></workbook>',
+ "xl/_rels/workbook.xml.rels":'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+ "xl/worksheets/sheet1.xml":'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+headers.length+'" width="28" customWidth="1"/></cols><sheetData>'+[headers,...rows].map((r,i)=>'<row r="'+(i+1)+'">'+r.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join("")+'</row>').join("")+'</sheetData></worksheet>'
+ };
+ const parts=[],central=[];let offset=0,csize=0;
+ function crc(data){let c=0xffffffff;for(const b of data){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
+ function header(size,values){const b=new Uint8Array(size),v=new DataView(b.buffer);for(const [i,n,w] of values)w===2?v.setUint16(i,n,true):v.setUint32(i,n,true);return b;}
+ for(const [name,content] of Object.entries(files)){const n=bytes(name),b=bytes(content),c=crc(b);const h=header(30,[[0,0x04034b50,4],[4,20,2],[14,c,4],[18,b.length,4],[22,b.length,4],[26,n.length,2]]);parts.push(h,n,b);const j=header(46,[[0,0x02014b50,4],[4,20,2],[6,20,2],[16,c,4],[20,b.length,4],[24,b.length,4],[28,n.length,2],[42,offset,4]]);central.push(j,n);csize+=j.length+n.length;offset+=h.length+n.length+b.length;}
+ const end=header(22,[[0,0x06054b50,4],[8,Object.keys(files).length,2],[10,Object.keys(files).length,2],[12,csize,4],[16,offset,4]]);
+ const blob=new Blob([...parts,...central,end],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=title+" "+new Date().toISOString().slice(0,10)+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function printReport(w,title,headers,rows,book=false){
+ const doc=w.document;doc.open();doc.write('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>'+xml(title)+'</title><style>body{font:14px Arial,sans-serif;color:#172b29;margin:18px}h1{text-align:center}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #bbb;padding:5px;text-align:right;vertical-align:top;white-space:pre-line}thead{display:table-header-group}tr{break-inside:avoid}@page{size:A4;margin:12mm}.book td{font-size:12px;padding:3px}.book th{background:#ecece6}button{padding:8px}@media print{button{display:none}}</style></head><body><button onclick="window.print()">הדפסה / שמירה כ-PDF</button><h1>'+xml(title)+'</h1><p>קופה של צדקה משכנות יעקב · '+new Date().toLocaleDateString("he-IL")+' · '+rows.length+' רשומות</p><table class="'+(book?"book":"")+'"><thead><tr>'+headers.map(h=>'<th>'+xml(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+xml(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></body></html>');doc.close();w.focus();
+}
+
 function login() {
   root.replaceChildren();
   const f = el("form", null, root);
@@ -147,7 +172,8 @@ async function screen() {
   const typeSelect=el("select",null,el("label","סוג תמיכה",bar));typeSelect.parentElement.hidden=true;
   el("option","כל סוגי התמיכה",typeSelect).value="";
   inactive.onchange=()=>run(search);typeSelect.onchange=()=>run(search);
-  const phoneRows=r=>Array.isArray(r.phone_rows)?r.phone_rows:[];
+  const phonePriority=p=>p.labels?.includes("מכירה – עדיפות גבוהה")?2:p.labels?.includes("ספר טלפונים תשפ״ו – מקור ישן")?0:1;
+  const phoneRows=r=>Array.isArray(r.phone_rows)?[...r.phone_rows].sort((a,b)=>phonePriority(b)-phonePriority(a)):[];
   const supportRows=r=>Array.isArray(r.support_types)?r.support_types:[];
   function renderPhones(parent,r){
     for(const ph of phoneRows(r)){const line=el("div",ph.phone,parent);line.dir="ltr";line.style.textAlign="right";if(Array.isArray(ph.labels)&&ph.labels.length)el("small",ph.labels.join(" / "),parent);}
@@ -158,6 +184,33 @@ async function screen() {
     if(r.manual_active)el("div","שיוך ידני",parent);
     if(!supportRows(r).length&&!r.manual_active)el("span","—",parent);
   }
+
+  async function allRows(book=false){
+    const term=book?"":q.value.trim(),compact=term.replace(/[\s()-]/g,""),key=/^\+?\d{8,12}$/.test(compact)?compact.replace(/^\+972/,"0"):term;
+    const opts=book?{beneficiary:false,include_inactive:false,support_type:""}:{beneficiary:beneficiaryMode,include_inactive:inactive.checked,support_type:beneficiaryMode?typeSelect.value:""};
+    let rows=[],total=0;
+    do{const p=await api("residents_page",key,rows.length,opts);total=Number(p.total||0);const page=p.rows||[];if(!page.length&&rows.length<total)throw Error("לא ניתן לטעון את כל תוצאות הדוח");rows.push(...page);}while(rows.length<total);
+    return rows;
+  }
+  const reportHeaders=["שם","כתובת","טלפונים","דוא״ל","סוגי תמיכה","פרטים חסרים"];
+  const reportRow=r=>[r.full||[r.first,r.last].join(" "),r.address||[r.street,r.building,r.city].filter(Boolean).join(" "),phoneRows(r).map(x=>x.phone).join("\n"),r.email||"",supportRows(r).map(x=>x.name).concat(r.manual_active?["שיוך ידני"]:[]).join("\n"),[!phoneRows(r).length&&"טלפון",!r.email&&"דוא״ל",!r.address&&"כתובת",!r.id&&"מזהה ודאי"].filter(Boolean).join(", ")];
+  function exportTitle(){return heading.textContent+(q.value.trim()?" – "+q.value.trim():"")+(beneficiaryMode&&typeSelect.value?" – "+typeSelect.selectedOptions[0].textContent:"");}
+  action(bar,"ייצוא Excel",async()=>{const title=exportTitle();downloadXlsx(title,reportHeaders,(await allRows()).map(reportRow));});
+  action(bar,"ייצוא PDF",async()=>{const w=window.open("","_blank");if(!w)throw Error("יש לאפשר חלונות קופצים להפקת דוח");try{const title=exportTitle();printReport(w,title,reportHeaders,(await allRows()).map(reportRow));}catch(e){w.close();throw e;}});
+  const bookbar=el("section",null,root);root.insertBefore(bookbar,result);
+  const streetInfo=el("details",null,bookbar);el("summary","רחובות השכונה לפי חוברת תשפ״ו ("+neighborhoodStreets.length+")",streetInfo);el("p",neighborhoodStreets.join(" · "),streetInfo);
+  const year=field(bookbar,"שנת ספר הטלפונים","תשפ״ז");
+  const sort=el("select",null,el("label","מיון ספר טלפונים",bookbar));el("option","לפי א״ב",sort).value="alpha";el("option","לפי רחובות",sort).value="street";
+  action(bookbar,"הנפקת ספר טלפונים",async()=>{
+    const w=window.open("","_blank");if(!w)throw Error("יש לאפשר חלונות קופצים להפקה");
+    try{const all=await allRows(true),list=all.filter(r=>neighborhoodStreets.includes(canonicalStreet(r.street)));
+      const mode=sort.value,cmp=(a,b)=>String(a||"").localeCompare(String(b||""),"he",{numeric:true});
+      list.sort((a,b)=>(mode==="street"?cmp(canonicalStreet(a.street),canonicalStreet(b.street))||cmp(a.building,b.building)||cmp(a.apt,b.apt):0)||cmp(a.last,b.last)||cmp(a.first,b.first));
+      printReport(w,"ספר הטלפונים – משכנות יעקב "+year.value,["שם משפחה","שם פרטי","רחוב","בית / דירה","טלפונים"],list.map(r=>[r.last,r.first,canonicalStreet(r.street),[r.building,r.apt].filter(v=>v!=null&&v!=="").join("/"),phoneRows(r).map(x=>x.phone).join(" · ")]),true);
+      notice.textContent="הופק ספר עם "+list.length+" רשומות מרחובות החוברת; "+(all.length-list.length)+" מחוץ לרשימת הרחובות או חסרי רחוב – לא נכללו. יש לעבור על התצוגה לפני הפצה.";
+    }catch(e){w.close();throw e;}
+  });
+
   async function search(reset=true) {
     if(reset)offset=0;
     const revision=++searchRevision, term=q.value.trim();
@@ -177,7 +230,10 @@ async function screen() {
       result.replaceChildren();el("h2","רשומות תמיכה לבדיקה",result);
       el("p","לא נוצר שיוך אוטומטי לתושב כאשר הזיהוי לא היה ודאי.",result);
       action(result,"חזרה לרשימה",()=>search());
-      const t=table(result,["שם במקור","מקור","שורה","סיבה"]);
+      const headers=["שם במקור","מקור","שורה","סיבה"], rows=conflicts.map(c=>[c.name,c.source,c.row,c.reason]);
+      action(result,"ייצוא Excel של רשומות לבדיקה",()=>downloadXlsx("רשומות תמיכה לבדיקה",headers,rows));
+      action(result,"ייצוא PDF של רשומות לבדיקה",()=>{const w=window.open("","_blank");if(!w)throw Error("יש לאפשר חלונות קופצים");printReport(w,"רשומות תמיכה לבדיקה",headers,rows);});
+      const t=table(result,headers);
       for(const c of conflicts){const row=t.insertRow();for(const v of [c.name,c.source,c.row,c.reason])row.insertCell().textContent=v||"—";}
     });
     if(!list.length)el("p","לא נמצאו תושבים לחיפוש זה.",result);
